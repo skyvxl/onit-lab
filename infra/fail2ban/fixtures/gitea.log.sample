@@ -1,0 +1,4 @@
+2026/11/26 12:00:01 routers/web/auth/auth.go:309:SignInPost() [W] Failed authentication attempt for demo from 192.0.2.44: user does not exist
+2026/11/26 12:00:02 routers/web/auth/auth.go:312:SignInPost() [W] Failed authentication attempt for demo from 2001:db8::44: invalid credentials
+2026/11/26 12:00:03 routers/web/auth/auth.go:310:SignInPost() [I] Login succeeded for demo from 192.0.2.44
+2026/11/26 12:00:04 routers/web/router.go:100:ServeHTTP() [W] Failed authentication attempt for demo from 192.0.2.44: unrelated event

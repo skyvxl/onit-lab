@@ -11,10 +11,46 @@ services:
     environment:
       RATE_LIMIT_EVENTS: ${RATE_LIMIT_EVENTS:-5}
       LB_POLICY: ${LB_POLICY:-round_robin}
-    networks: [frontend]
+      WAF_PROXY_IP: ${WAF_PROXY_IP:-172.30.53.2}
+    networks: [frontend, waf_proxy]
     depends_on:
       my_backend:
         condition: service_healthy
+    restart: unless-stopped
+
+  waf:
+    image: owasp/modsecurity-crs:nginx@sha256:697812147e7eada5c668e9728c6439d4663476c69f68635d24fb7878aac0f26a
+    profiles: [sec]
+    environment:
+      BACKEND: http://caddy:80
+      PORT: "8080"
+      MODSEC_RULE_ENGINE: ${WAF_MODE:-On}
+      BLOCKING_PARANOIA: "1"
+      MODSEC_AUDIT_LOG_PARTS: AFHZ
+      NGINX_WORKER_PROCESSES: "1"
+      CLIENT_BODY_TIMEOUT: 5s
+      KEEPALIVE_TIMEOUT: 15s
+    ports:
+      - "127.0.0.1:${WAF_PORT:-8080}:8080"
+    volumes:
+      - ./waf/limits.conf:/etc/nginx/conf.d/00-guestbook-limits.conf:ro
+    networks:
+      waf_proxy:
+        ipv4_address: ${WAF_PROXY_IP:-172.30.53.2}
+    depends_on:
+      caddy:
+        condition: service_started
+        restart: true
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 8
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
     restart: unless-stopped
 
   my_backend:
@@ -26,9 +62,13 @@ services:
         APP_VERSION: ${APP_VERSION:-dev}
     environment:
       SERVER_PORT: "8080"
-      DATABASE_URL: postgresql://${DB_USER:-guestbook}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-guestbook}
+      DATABASE_URL: postgresql://${DB_USER:-guestbook}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-guestbook}?pool_max_conns=8
     deploy:
       replicas: 3
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
     networks: [frontend, backend]
     restart: unless-stopped
     stop_grace_period: 10s
@@ -60,6 +100,11 @@ services:
 
   postgres:
     image: postgres:18
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
     environment:
       POSTGRES_USER: ${DB_USER:-guestbook}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -78,6 +123,12 @@ networks:
   frontend:
   backend:
     internal: true
+  waf_proxy:
+    ipam:
+      config:
+        - subnet: ${WAF_PROXY_SUBNET:-172.30.53.0/29}
+          # Keep dynamic Caddy addresses out of the range reserved for WAF.
+          ip_range: ${WAF_PROXY_POOL:-172.30.53.4/30}
 
 volumes:
   postgres_data:

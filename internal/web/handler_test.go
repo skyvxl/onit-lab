@@ -38,6 +38,18 @@ func (repo *memoryRepository) CreateMessage(_ context.Context, message string) e
 	return nil
 }
 
+func (repo *memoryRepository) SearchMessages(_ context.Context, term string) ([]string, error) {
+	repo.mu.Lock()
+	defer repo.mu.Unlock()
+	var result []string
+	for _, message := range repo.messages {
+		if strings.Contains(strings.ToLower(message), strings.ToLower(term)) {
+			result = append(result, message)
+		}
+	}
+	return result, nil
+}
+
 func (repo *memoryRepository) Ping(context.Context) error { return repo.pingErr }
 
 func testRouter(t *testing.T, repo MessageRepository, output io.Writer) *mux.Router {

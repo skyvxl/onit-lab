@@ -13,12 +13,43 @@ services:
       GITEA__security__INSTALL_LOCK: "true"
       GITEA__service__DISABLE_REGISTRATION: "true"
       GITEA__actions__ENABLED: "true"
+      GITEA__log__MODE: console,file
+      GITEA__log__LEVEL: Info
+      GITEA__log__ROOT_PATH: /data/gitea/log
       GITEA__repository__DEFAULT_REPO_UNITS: repo.code,repo.issues,repo.pulls,repo.packages,repo.actions
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
       - gitea_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     restart: unless-stopped
+
+  fail2ban:
+    image: crazymax/fail2ban:1.1.1@sha256:34a1e5cc4ac7bb2527b806bcf1c3aa7f747db51930540f648521ba927a58c0bc
+    network_mode: service:gitea
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      TZ: UTC
+    volumes:
+      - fail2ban_data:/data
+      - ./fail2ban/filter.d/gitea.conf:/data/filter.d/gitea.conf:ro
+      - ./fail2ban/jail.d/gitea.local:/data/jail.d/gitea.local:ro
+      - type: volume
+        source: gitea_data
+        target: /logs/gitea
+        read_only: true
+        volume:
+          subpath: gitea/log
+    depends_on:
+      gitea:
+        condition: service_healthy
+        restart: true
+    restart: unless-stopped
+    profiles: [sec]
 
   runner:
     image: gitea/runner:5.0.0
@@ -38,3 +69,4 @@ services:
 volumes:
   gitea_data:
   runner_data:
+  fail2ban_data:

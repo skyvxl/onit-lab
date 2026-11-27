@@ -62,6 +62,10 @@ func (r *Repository) CreateMessage(ctx context.Context, text string) error {
 	return nil
 }
 
+func (r *Repository) SearchMessages(ctx context.Context, term string) ([]string, error) {
+	return r.q.SearchMessages(ctx, term)
+}
+
 func (r *Repository) Ping(ctx context.Context) error {
 	return r.pool.Ping(ctx)
 }

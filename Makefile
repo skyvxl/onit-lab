@@ -34,6 +34,10 @@ smoke:
 rate-check:
 	python3 scripts/check-http.py rate
 
+check-lr3:
+	python3 scripts/check-lab3-http.py
+	python3 scripts/check-lab3-fail2ban.py
+
 gitea:
 	python3 scripts/setup-gitea.py
 
@@ -43,4 +47,4 @@ migrate-up:
 migrate-down:
 	docker compose run --build --rm migrate down
 
-.PHONY: all build run run-dev test lint lint-fix init up down smoke rate-check gitea migrate-up migrate-down
+.PHONY: all build run run-dev test lint lint-fix init up down smoke rate-check check-lr3 gitea migrate-up migrate-down

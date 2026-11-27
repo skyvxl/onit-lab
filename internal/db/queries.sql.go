@@ -48,3 +48,31 @@ func (q *Queries) GetMessages(ctx context.Context) ([]Message, error) {
 	}
 	return items, nil
 }
+
+const searchMessages = `-- name: SearchMessages :many
+SELECT text
+FROM messages
+WHERE strpos(lower(text), lower($1::text)) > 0
+ORDER BY id DESC
+LIMIT 50
+`
+
+func (q *Queries) SearchMessages(ctx context.Context, term string) ([]string, error) {
+	rows, err := q.db.Query(ctx, searchMessages, term)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			return nil, err
+		}
+		items = append(items, text)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

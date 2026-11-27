@@ -261,13 +261,24 @@
 </head>
 <body>
 <h1>Гостевая книга</h1>
-<form action="/messages" method="post">
+<form action="/search" method="get" role="search">
+    <label>
+        <input aria-label="Поиск по сообщениям" type="search" name="q" value="{{.Query}}" placeholder="Поиск по сообщениям" maxlength="200" required>
+    </label>
+    <button>Найти</button>
+</form>
+{{if .Query}}
+<p>Результаты поиска «{{.Query}}» · <a href="/">Все сообщения</a></p>
+{{if not .Messages}}<p>Сообщения не найдены.</p>{{end}}
+{{else}}
+<form id="message-form" action="/messages" method="post">
     <label>
         <input type="text" name="message" placeholder="Ваше сообщение" required>
     </label>
     <button>Отправить</button>
 </form>
 <p id="form-status" role="status" aria-live="polite"></p>
+{{end}}
 {{if .Messages}}
 <ul>
     {{range .Messages}}
@@ -276,36 +287,6 @@
 </ul>
 {{end}}
 <footer>Версия: {{.Version}} · Реплика: {{.Hostname}}</footer>
-<script>
-    const form = document.querySelector('form');
-    const status = document.querySelector('#form-status');
-    form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        status.textContent = '';
-        try {
-            const response = await fetch('/messages', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({message: form.elements.namedItem('message').value})
-            });
-            if (!response.ok) {
-                status.textContent = (await response.text()).trim();
-                return;
-            }
-            const data = await response.json();
-            let ul = document.querySelector('ul');
-            if (!ul) {
-                ul = document.createElement('ul');
-                status.after(ul);
-            }
-            const li = document.createElement('li');
-            li.textContent = data.message;
-            ul.prepend(li);
-            form.reset();
-        } catch (error) {
-            status.textContent = 'Не удалось отправить сообщение. Попробуйте ещё раз.';
-        }
-    });
-</script>
+{{if not .Query}}<script src="/assets/guestbook.js" defer></script>{{end}}
 </body>
 </html>

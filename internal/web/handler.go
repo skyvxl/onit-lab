@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"html/template"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 	"github.com/prometheus/client_golang/prometheus"
@@ -22,8 +24,12 @@ import (
 // Set at build time with -ldflags "-X onit_laba1/internal/web.buildVersion=...".
 var buildVersion = "dev"
 
+//go:embed guestbook.js
+var guestbookJS []byte
+
 type MessageRepository interface {
 	GetMessages(context.Context) ([]string, error)
+	SearchMessages(context.Context, string) ([]string, error)
 	CreateMessage(context.Context, string) error
 	Ping(context.Context) error
 }
@@ -38,6 +44,7 @@ type PageData struct {
 	Messages []string
 	Version  string
 	Hostname string
+	Query    string
 }
 
 type guestbook struct {
@@ -109,10 +116,15 @@ func RegisterRoutes(r *mux.Router, logger *slog.Logger, repo MessageRepository, 
 
 	r.HandleFunc("/health", book.healthHandler).Methods(http.MethodGet)
 	r.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	r.HandleFunc("/assets/guestbook.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(guestbookJS)
+	}).Methods(http.MethodGet)
 
 	apiRouter := r.NewRoute().Subrouter()
 	apiRouter.Use(metricsMiddleware(requestsIn, requestDuration))
 	apiRouter.HandleFunc("/", book.homeHandler).Methods(http.MethodGet)
+	apiRouter.HandleFunc("/search", book.searchHandler).Methods(http.MethodGet)
 	apiRouter.HandleFunc("/messages", book.messagesHandler).Methods(http.MethodPost)
 	apiRouter.HandleFunc("/version", book.versionHandler).Methods(http.MethodGet)
 }
@@ -148,15 +160,41 @@ func (rw *responseWriterWrapper) WriteHeader(code int) {
 }
 
 func (book *guestbook) homeHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFiles("web/templates/index.html")
-	if err != nil {
-		book.logger.ErrorContext(r.Context(), "load page template failed", "error", err)
-		http.Error(w, "не удалось открыть страницу", http.StatusInternalServerError)
-		return
-	}
 	messages, err := book.repo.GetMessages(r.Context())
 	if err != nil {
 		book.logger.ErrorContext(r.Context(), "get messages failed", "error", err)
+		http.Error(w, "не удалось открыть страницу", http.StatusInternalServerError)
+		return
+	}
+	book.renderPage(w, r, messages, "")
+}
+
+func (book *guestbook) searchHandler(w http.ResponseWriter, r *http.Request) {
+	values := r.URL.Query()["q"]
+	if len(values) != 1 {
+		http.Error(w, "укажите один поисковый запрос", http.StatusBadRequest)
+		return
+	}
+	term := strings.TrimSpace(values[0])
+	if term == "" || !utf8.ValidString(term) || utf8.RuneCountInString(term) > 200 || strings.ContainsRune(term, 0) {
+		http.Error(w, "запрос должен содержать от 1 до 200 символов", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	messages, err := book.repo.SearchMessages(ctx, term)
+	if err != nil {
+		book.logger.ErrorContext(r.Context(), "search messages failed", "error", err)
+		http.Error(w, "не удалось выполнить поиск", http.StatusInternalServerError)
+		return
+	}
+	book.renderPage(w, r, messages, term)
+}
+
+func (book *guestbook) renderPage(w http.ResponseWriter, r *http.Request, messages []string, query string) {
+	tmpl, err := template.ParseFiles("web/templates/index.html")
+	if err != nil {
+		book.logger.ErrorContext(r.Context(), "load page template failed", "error", err)
 		http.Error(w, "не удалось открыть страницу", http.StatusInternalServerError)
 		return
 	}
@@ -165,6 +203,7 @@ func (book *guestbook) homeHandler(w http.ResponseWriter, r *http.Request) {
 		Messages: messages,
 		Version:  book.version,
 		Hostname: book.hostname,
+		Query:    query,
 	}
 	var body bytes.Buffer
 	if err := tmpl.Execute(&body, data); err != nil {

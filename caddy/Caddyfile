@@ -2,14 +2,36 @@
     auto_https off
     admin localhost:2019
     persist_config off
+    servers {
+        timeouts {
+            read_header 5s
+            read_body 5s
+            write 15s
+            idle 30s
+        }
+        max_header_size 16KB
+        trusted_proxies static {$WAF_PROXY_IP:172.30.53.2}/32
+        trusted_proxies_strict
+    }
 }
 
 :80 {
     log
 
+    header {
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+    }
+
+    request_body {
+        max_size 4KiB
+    }
+
     rate_limit {
         zone per_ip {
-            key {remote_host}
+            key {client_ip}
             events {$RATE_LIMIT_EVENTS:5}
             window 1s
         }
@@ -25,7 +47,8 @@
         lb_try_duration 3s
         fail_duration 5s
         unhealthy_status 502 503
-        header_up X-Real-IP {remote_host}
+        unhealthy_request_count 16
+        header_up X-Real-IP {client_ip}
         header_down X-Upstream {http.reverse_proxy.upstream.address}
         transport http {
             dial_timeout 1s

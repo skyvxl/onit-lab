@@ -1,0 +1,11 @@
+[gitea]
+enabled = true
+filter = gitea
+backend = polling
+logpath = /logs/gitea/gitea.log
+usedns = no
+maxretry = 5
+findtime = 120
+bantime = 600
+ignoreip = 127.0.0.0/8 ::1
+action = iptables-multiport[name=gitea, chain=INPUT, port=3000, protocol=tcp]

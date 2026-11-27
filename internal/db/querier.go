@@ -11,6 +11,7 @@ import (
 type Querier interface {
 	CreateMessage(ctx context.Context, text string) error
 	GetMessages(ctx context.Context) ([]Message, error)
+	SearchMessages(ctx context.Context, term string) ([]string, error)
 }
 
 var _ Querier = (*Queries)(nil)
